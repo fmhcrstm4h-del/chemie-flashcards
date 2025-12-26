@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Chemie Flashcards</title>
+</head>
+<body>
+<p>Als je dit ziet zonder layout: open dit bestand via <strong>Delen → Open in Safari</strong>.</p>
+
+<!-- Inhoud -->
+
+  <div class="app" role="application" aria-label="Chemie Flashcards (Batch)">
+    <header>
+      <h1>Chemie Flashcards • Namen ↔ Formules</h1>
+      <div class="controls">
+        <button id="directionBtn" class="ghost" aria-label="Wissel studierichting">Studierichting: <span id="dirText">Namen → Formules</span></button>
+        <button id="shuffleBtn" class="ghost" aria-label="Shuffle volgorde">Shuffle</button>
+        <button id="resetBtn" class="ghost" aria-label="Reset score & volgorde">Reset</button>
+      </div>
+    </header>
+
+    <div class="statusbar">
+      <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+      <div class="score" title="Score">
+        <span class="pill correct"><span class="dot"></span> Juist: <strong id="correctCount">0</strong></span>
+        <span class="pill wrong"><span class="dot"></span> Fout: <strong id="wrongCount">0</strong></span>
+        <span class="pill pending"><span class="dot"></span> Te gaan: <strong id="pendingCount">0</strong></span>
+        <span class="pill"><strong id="totalCount">0</strong> totaal</span>
+        <span class="pill" title="Batch">Set: <strong id="batchNum">1</strong>/<strong id="batchTotal">1</strong></span>
+        <span class="pill pending" title="In set">In set te gaan: <strong id="inBatchCount">0</strong></span>
+      </div>
+    </div>
+
+    <main>
+      <section class="trainer">
+        <div id="card" class="card" role="button" aria-label="Flashcard" tabindex="0">
+          <div class="inner">
+            <div class="face front">
+              <span class="tag" id="tagFront">Naam</span>
+              <span class="index" id="indexFront">#1</span>
+              <div class="qa" id="contentFront"></div>
+            </div>
+            <div class="face back">
+              <span class="tag" id="tagBack">Formule</span>
+              <span class="index" id="indexBack">#1</span>
+              <div class="qa formula" id="contentBack"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="prevBtn" aria-label="Vorige">← Vorige</button>
+          <button id="flipBtn" class="primary" aria-label="Flip kaart">Flip (spatie)</button>
+          <button id="nextBtn" aria-label="Volgende">Volgende →</button>
+          <button id="markCorrectBtn" class="primary" aria-label="Markeer juist">Juist ✓ (J)</button>
+          <button id="markWrongBtn" class="danger" aria-label="Markeer fout">Fout ✗ (F)</button>
+        </div>
+        <p class="hint">Toetsen: <span class="kbd">Spatie</span> flip • <span class="kbd">J</span> juist • <span class="kbd">F</span> fout • <span class="kbd">←/→</span> vorige/volgende</p>
+        <div id="batchBox" class="batch" style="display:none">
+          ✅ Set afgerond! Je hebt alle kaarten uit deze set uiteindelijk juist. Ga naar de **volgende 10**.
+          <div style="margin-top:.5rem"><button id="nextBatchBtn" class="ghost">Volgende 10</button></div>
+        </div>
+        <div id="doneBox" class="done" style="display:none">
+          🎉 Klaar! Alle kaarten heb je uiteindelijk juist beantwoord. Je kunt <button id="restartBtn">opnieuw starten</button> of van richting wisselen.
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // ======== Data ========
+    const CARDS = [
+      {name:"koolstofdisulfide", formulaHtml:"CS<sub>2</sub>", formulaText:"CS2"},
+      {name:"koolstoftetrachloride", formulaHtml:"CCl<sub>4</sub>", formulaText:"CCl4"},
+      {name:"zwaveltetrachloride", formulaHtml:"SCl<sub>4</sub>", formulaText:"SCl4"},
+      {name:"dizwaveldichloride", formulaHtml:"S<sub>2</sub>Cl<sub>2</sub>", formulaText:"S2Cl2"},
+      {name:"aluminium(tri)hydride", formulaHtml:"AlH<sub>3</sub>", formulaText:"AlH3"},
+      {name:"distikstof(mon)oxide", formulaHtml:"N<sub>2</sub>O", formulaText:"N2O"},
+      {name:"stikstofdioxide", formulaHtml:"NO<sub>2</sub>", formulaText:"NO2"},
+      {name:"distikstoftetraoxide", formulaHtml:"N<sub>2</sub>O<sub>4</sub>", formulaText:"N2O4"},
+      {name:"hydrazine", formulaHtml:"N<sub>2</sub>H<sub>4</sub>", formulaText:"N2H4"},
+      {name:"natrium-ion", formulaHtml:"Na<sup>+</sup>", formulaText:"Na+"},
+      {name:"ijzer(2+)-ion", formulaHtml:"Fe<sup>2+</sup>", formulaText:"Fe2+"},
+      {name:"ijzer(3+)-ion", formulaHtml:"Fe<sup>3+</sup>", formulaText:"Fe3+"},
+      {name:"dikwik(1+)-ion", formulaHtml:"Hg<sub>2</sub><sup>2+</sup>", formulaText:"Hg2^2+"},
+      {name:"kwik(2+)-ion", formulaHtml:"Hg<sup>2+</sup>", formulaText:"Hg2+"},
+      {name:"zilver-ion", formulaHtml:"Ag<sup>+</sup>", formulaText:"Ag+"},
+      {name:"chloride-ion", formulaHtml:"Cl<sup>−</sup>", formulaText:"Cl-"},
+      {name:"bromide-ion", formulaHtml:"Br<sup>−</sup>", formulaText:"Br-"},
+      {name:"jodide-ion", formulaHtml:"I<sup>−</sup>", formulaText:"I-"},
+      {name:"oxide-ion", formulaHtml:"O<sup>2−</sup>", formulaText:"O2-"},
+      {name:"sulfide-ion", formulaHtml:"S<sup>2−</sup>", formulaText:"S2-"},
+      {name:"hydride-ion", formulaHtml:"H<sup>−</sup>", formulaText:"H-"},
+      {name:"nitride-ion", formulaHtml:"N<sup>3−</sup>", formulaText:"N3-"},
+      {name:"fosfide-ion", formulaHtml:"P<sup>3−</sup>", formulaText:"P3-"},
+      {name:"carbide-ion", formulaHtml:"C<sup>4−</sup>", formulaText:"C4-"},
+      {name:"hydroxyl", formulaHtml:"OH", formulaText:"OH"},
+      {name:"carbonyl", formulaHtml:"CO", formulaText:"CO"},
+      {name:"ammonium-ion", formulaHtml:"NH<sub>4</sub><sup>+</sup>", formulaText:"NH4+"},
+      {name:"hydroxylammonium-ion", formulaHtml:"HONH<sub>3</sub><sup>+</sup>", formulaText:"HONH3+"},
+      {name:"fluoronium-ion", formulaHtml:"H<sub>2</sub>F<sup>+</sup>", formulaText:"H2F+"},
+      {name:"oxonium-ion (hydronium)", formulaHtml:"H<sub>3</sub>O<sup>+</sup>", formulaText:"H3O+"},
+      {name:"hydroxide-ion", formulaHtml:"OH<sup>−</sup>", formulaText:"OH-"},
+      {name:"cyanide-ion", formulaHtml:"CN<sup>−</sup>", formulaText:"CN-"},
+      {name:"peroxide-ion", formulaHtml:"O<sub>2</sub><sup>2−</sup>", formulaText:"O2^2-"},
+      {name:"superoxide-ion", formulaHtml:"O<sub>2</sub><sup>−</sup>", formulaText:"O2- (superoxide)"},
+      {name:"waterstofsulfide-ion", formulaHtml:"HS<sup>−</sup>", formulaText:"HS-"},
+      {name:"trijodide-ion", formulaHtml:"I<sub>3</sub><sup>−</sup>", formulaText:"I3-"},
+      {name:"disulfide-ion", formulaHtml:"S<sub>2</sub><sup>2−</sup>", formulaText:"S2^2-"},
+      {name:"azide-ion", formulaHtml:"N<sub>3</sub><sup>−</sup>", formulaText:"N3-"},
+      {name:"sulfaat-ion", formulaHtml:"SO<sub>4</sub><sup>2−</sup>", formulaText:"SO4^2-"},
+      {name:"nitraat-ion", formulaHtml:"NO<sub>3</sub><sup>−</sup>", formulaText:"NO3-"},
+      {name:"chromaat-ion", formulaHtml:"CrO<sub>4</sub><sup>2−</sup>", formulaText:"CrO4^2-"},
+      {name:"carbonaat-ion", formulaHtml:"CO<sub>3</sub><sup>2−</sup>", formulaText:"CO3^2-"},
+      {name:"fosfaat-ion", formulaHtml:"PO<sub>4</sub><sup>3−</sup>", formulaText:"PO4^3-"},
+      {name:"chloraat-ion", formulaHtml:"ClO<sub>3</sub><sup>−</sup>", formulaText:"ClO3-"},
+      {name:"jodaat-ion", formulaHtml:"IO<sub>3</sub><sup>−</sup>", formulaText:"IO3-"},
+      {name:"bromaat-ion", formulaHtml:"BrO<sub>3</sub><sup>−</sup>", formulaText:"BrO3-"},
+      {name:"manganaat-ion", formulaHtml:"MnO<sub>4</sub><sup>2−</sup>", formulaText:"MnO4^2-"},
+      {name:"permanganaat-ion", formulaHtml:"MnO<sub>4</sub><sup>−</sup>", formulaText:"MnO4-"},
+      {name:"acetaat-ion", formulaHtml:"CH<sub>3</sub>COO<sup>−</sup>", formulaText:"CH3COO-"},
+      {name:"oxalaat-ion", formulaHtml:"C<sub>2</sub>O<sub>4</sub><sup>2−</sup>", formulaText:"C2O4^2-"},
+      {name:"formiaat-ion", formulaHtml:"HCOO<sup>−</sup>", formulaText:"HCOO-"},
+      {name:"isocyanaat-ion", formulaHtml:"OCN<sup>−</sup>", formulaText:"OCN-"},
+      {name:"thiocyanaat-ion", formulaHtml:"SCN<sup>−</sup>", formulaText:"SCN-"},
+      {name:"waterstofsulfaat-ion", formulaHtml:"HSO<sub>4</sub><sup>−</sup>", formulaText:"HSO4-"},
+      {name:"waterstofcarbonaat-ion", formulaHtml:"HCO<sub>3</sub><sup>−</sup>", formulaText:"HCO3-"},
+      {name:"monowaterstoffosfaat-ion", formulaHtml:"HPO<sub>4</sub><sup>2−</sup>", formulaText:"HPO4^2-"},
+      {name:"diwaterstoffosfaat-ion", formulaHtml:"H<sub>2</sub>PO<sub>4</sub><sup>−</sup>", formulaText:"H2PO4-"},
+      {name:"waterstofchloride (zoutzuur)", formulaHtml:"HCl", formulaText:"HCl"},
+      {name:"waterstofsulfide", formulaHtml:"H<sub>2</sub>S", formulaText:"H2S"},
+      {name:"waterstofcyanide", formulaHtml:"HCN", formulaText:"HCN"},
+      {name:"waterstofisocyanaat", formulaHtml:"HOCN", formulaText:"HOCN"},
+      {name:"waterstofazide", formulaHtml:"HN<sub>3</sub>", formulaText:"HN3"},
+      {name:"waterstofperchloraat", formulaHtml:"HClO<sub>4</sub>", formulaText:"HClO4"},
+      {name:"waterstofchloraat", formulaHtml:"HClO<sub>3</sub>", formulaText:"HClO3"},
+      {name:"waterstofchloriet", formulaHtml:"HClO<sub>2</sub>", formulaText:"HClO2"},
+      {name:"waterstofhypochloriet", formulaHtml:"HClO", formulaText:"HClO"},
+      {name:"waterstofsulfaat (zwavelzuur)", formulaHtml:"H<sub>2</sub>SO<sub>4</sub>", formulaText:"H2SO4"},
+      {name:"waterstofsulfiet (zwaveligzuur)", formulaHtml:"H<sub>2</sub>SO<sub>3</sub>", formulaText:"H2SO3"},
+      {name:"waterstofnitraat (salpeterzuur)", formulaHtml:"HNO<sub>3</sub>", formulaText:"HNO3"},
+      {name:"waterstofnitriet (salpeterigzuur)", formulaHtml:"HNO<sub>2</sub>", formulaText:"HNO2"},
+      {name:"waterstoffosfaat (fosforzuur)", formulaHtml:"H<sub>3</sub>PO<sub>4</sub>", formulaText:"H3PO4"},
+      {name:"waterstoffosfiet (fosforigzuur)", formulaHtml:"H<sub>3</sub>PO<sub>3</sub>", formulaText:"H3PO3"},
+      {name:"waterstofarsenaat (arseenzuur)", formulaHtml:"H<sub>3</sub>AsO<sub>4</sub>", formulaText:"H3AsO4"},
+      {name:"waterstofpermanganaat", formulaHtml:"HMnO<sub>4</sub>", formulaText:"HMnO4"},
+      {name:"waterstofmanganaat", formulaHtml:"H<sub>2</sub>MnO<sub>4</sub>", formulaText:"H2MnO4"},
+      {name:"boorzuur", formulaHtml:"H<sub>3</sub>BO<sub>3</sub>", formulaText:"H3BO3"},
+      {name:"waterstofcarbonaat (koolzuur)", formulaHtml:"H<sub>2</sub>CO<sub>3</sub>", formulaText:"H2CO3"},
+      {name:"difosforzuur (pyrofosforzuur)", formulaHtml:"H<sub>4</sub>P<sub>2</sub>O<sub>7</sub>", formulaText:"H4P2O7"},
+      {name:"dizwavelzuur", formulaHtml:"H<sub>2</sub>S<sub>2</sub>O<sub>7</sub>", formulaText:"H2S2O7"},
+      {name:"dizwaveligzuur", formulaHtml:"H<sub>2</sub>S<sub>2</sub>O<sub>5</sub>", formulaText:"H2S2O5"},
+      {name:"waterstofchromaat (chroomzuur)", formulaHtml:"H<sub>2</sub>CrO<sub>4</sub>", formulaText:"H2CrO4"},
+      {name:"waterstofdichromaat", formulaHtml:"H<sub>2</sub>Cr<sub>2</sub>O<sub>7</sub>", formulaText:"H2Cr2O7"},
+      {name:"perchloraat-ion", formulaHtml:"ClO<sub>4</sub><sup>−</sup>", formulaText:"ClO4-"},
+      {name:"chloriet-ion", formulaHtml:"ClO<sub>2</sub><sup>−</sup>", formulaText:"ClO2-"},
+      {name:"hypochloriet-ion", formulaHtml:"ClO<sup>−</sup>", formulaText:"ClO-"},
+      {name:"sulfiet-ion", formulaHtml:"SO<sub>3</sub><sup>2−</sup>", formulaText:"SO3^2-"},
+      {name:"fosfiet-ion", formulaHtml:"PO<sub>3</sub><sup>3−</sup>", formulaText:"PO3^3-"},
+      {name:"arsenaat-ion", formulaHtml:"AsO<sub>4</sub><sup>3−</sup>", formulaText:"AsO4^3-"},
+      {name:"boraat-ion", formulaHtml:"BO<sub>3</sub><sup>3−</sup>", formulaText:"BO3^3-"},
+      {name:"difosfaat-ion", formulaHtml:"P<sub>2</sub>O<sub>7</sub><sup>4−</sup>", formulaText:"P2O7^4-"},
+      {name:"disulfaat-ion", formulaHtml:"S<sub>2</sub>O<sub>7</sub><sup>2−</sup>", formulaText:"S2O7^2-"},
+      {name:"disulfiet-ion", formulaHtml:"S<sub>2</sub>O<sub>5</sub><sup>2−</sup>", formulaText:"S2O5^2-"},
+      {name:"dichromaat-ion", formulaHtml:"Cr<sub>2</sub>O<sub>7</sub><sup>2−</sup>", formulaText:"Cr2O7^2-"},
+      {name:"waterstofthiocyanaat", formulaHtml:"HSCN", formulaText:"HSCN"},
+      {name:"waterstofthiosulfaat", formulaHtml:"H<sub>2</sub>S<sub>2</sub>O<sub>3</sub>", formulaText:"H2S2O3"},
+      {name:"waterstoftetrathionaat", formulaHtml:"H<sub>2</sub>S<sub>4</sub>O<sub>6</sub>", formulaText:"H2S4O6"},
+      {name:"thiosulfaat-ion", formulaHtml:"S<sub>2</sub>O<sub>3</sub><sup>2−</sup>", formulaText:"S2O3^2-"},
+      {name:"tetrathionaat-ion", formulaHtml:"S<sub>4</sub>O<sub>6</sub><sup>2−</sup>", formulaText:"S4O6^2-"},
+      {name:"natriumhydroxide", formulaHtml:"NaOH", formulaText:"NaOH"},
+      {name:"calciumhydroxide", formulaHtml:"Ca(OH)<sub>2</sub>", formulaText:"Ca(OH)2"},
+      {name:"aluminiumhydroxide", formulaHtml:"Al(OH)<sub>3</sub>", formulaText:"Al(OH)3"},
+      {name:"mangaan(4+)oxide", formulaHtml:"MnO<sub>2</sub>", formulaText:"MnO2"},
+      {name:"koper(1+)oxide", formulaHtml:"Cu<sub>2</sub>O", formulaText:"Cu2O"},
+      {name:"koper(2+)oxide", formulaHtml:"CuO", formulaText:"CuO"},
+      {name:"ijzer(2+)oxide", formulaHtml:"FeO", formulaText:"FeO"},
+      {name:"ijzer(3+)oxide", formulaHtml:"Fe<sub>2</sub>O<sub>3</sub>", formulaText:"Fe2O3"},
+      {name:"ijzer(2+)diijzer(3+)oxide (dubbeloxide)", formulaHtml:"Fe<sub>3</sub>O<sub>4</sub>", formulaText:"Fe3O4"},
+      {name:"natriumsulfaat", formulaHtml:"Na<sub>2</sub>SO<sub>4</sub>", formulaText:"Na2SO4"},
+      {name:"calciumcarbonaat", formulaHtml:"CaCO<sub>3</sub>", formulaText:"CaCO3"},
+      {name:"calciumwaterstofcarbonaat", formulaHtml:"Ca(HCO<sub>3</sub>)<sub>2</sub>", formulaText:"Ca(HCO3)2"},
+      {name:"kaliumwaterstofsulfaat", formulaHtml:"KHSO<sub>4</sub>", formulaText:"KHSO4"},
+      {name:"natriumfosfaat", formulaHtml:"Na<sub>3</sub>PO<sub>4</sub>", formulaText:"Na3PO4"},
+      {name:"natriumwaterstoffosfaat", formulaHtml:"Na<sub>2</sub>HPO<sub>4</sub>", formulaText:"Na2HPO4"},
+      {name:"natriumdiwaterstoffosfaat", formulaHtml:"NaH<sub>2</sub>PO<sub>4</sub>", formulaText:"NaH2PO4"},
+      {name:"calciumdiwaterstoffosfaat", formulaHtml:"Ca(H<sub>2</sub>PO<sub>4</sub>)<sub>2</sub>", formulaText:"Ca(H2PO4)2"},
+      {name:"calciumfosfaat", formulaHtml:"Ca<sub>3</sub>(PO<sub>4</sub>)<sub>2</sub>", formulaText:"Ca3(PO4)2"},
+      {name:"ijzer(2+)chloride", formulaHtml:"FeCl<sub>2</sub>", formulaText:"FeCl2"},
+      {name:"ijzer(3+)chloride", formulaHtml:"FeCl<sub>3</sub>", formulaText:"FeCl3"},
+      {name:"ijzer(2+)sulfaat", formulaHtml:"FeSO<sub>4</sub>", formulaText:"FeSO4"},
+      {name:"ijzer(3+)sulfaat", formulaHtml:"Fe<sub>2</sub>(SO<sub>4</sub>)<sub>3</sub>", formulaText:"Fe2(SO4)3"},
+      {name:"kwik(2+)chloride", formulaHtml:"HgCl<sub>2</sub>", formulaText:"HgCl2"}
+    ];
+
+    // ======== State ========
+    const BATCH_SIZE = 10;
+    let direction = 'name'; // 'name' or 'formula'
+    let order = [...CARDS.keys()];
+    let batchStart = 0; // index in order where current batch begins
+    let queue = []; // current batch queue (only items not yet correct)
+    let pos = 0; // position in queue
+    const statuses = new Map(); // idx -> 'correct' | 'wrong'
+
+    // ======== DOM ========
+    const dirText = document.getElementById('dirText');
+    const directionBtn = document.getElementById('directionBtn');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const cardEl = document.getElementById('card');
+    const contentFront = document.getElementById('contentFront');
+    const contentBack = document.getElementById('contentBack');
+    const tagFront = document.getElementById('tagFront');
+    const tagBack = document.getElementById('tagBack');
+    const indexFront = document.getElementById('indexFront');
+    const indexBack = document.getElementById('indexBack');
+    const progressBar = document.getElementById('progressBar');
+    const correctCountEl = document.getElementById('correctCount');
+    const wrongCountEl = document.getElementById('wrongCount');
+    const pendingCountEl = document.getElementById('pendingCount');
+    const totalCountEl = document.getElementById('totalCount');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const flipBtn = document.getElementById('flipBtn');
+    const markCorrectBtn = document.getElementById('markCorrectBtn');
+    const markWrongBtn = document.getElementById('markWrongBtn');
+    const batchBox = document.getElementById('batchBox');
+    const nextBatchBtn = document.getElementById('nextBatchBtn');
+    const doneBox = document.getElementById('doneBox');
+    const restartBtn = document.getElementById('restartBtn');
+    const batchNumEl = document.getElementById('batchNum');
+    const batchTotalEl = document.getElementById('batchTotal');
+    const inBatchCountEl = document.getElementById('inBatchCount');
+
+    totalCountEl.textContent = CARDS.length;
+
+    // ======== Helpers ========
+    function fisherYates(arr){
+      for(let i = arr.length-1; i>0; i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function getBatchIndices(){
+      const end = Math.min(order.length, batchStart + BATCH_SIZE);
+      return order.slice(batchStart, end);
+    }
+
+    function rebuildQueue(){
+      const batch = getBatchIndices();
+      queue = batch.filter(idx => statuses.get(idx) !== 'correct');
+      pos = 0;
+      updateBatchPills();
+    }
+
+    function updateBatchPills(){
+      const totalBatches = Math.ceil(order.length / BATCH_SIZE);
+      const thisBatchNum = Math.floor(batchStart / BATCH_SIZE) + 1;
+      batchNumEl.textContent = thisBatchNum;
+      batchTotalEl.textContent = totalBatches;
+      inBatchCountEl.textContent = queue.length;
+    }
+
+    function setDirection(newDir){
+      direction = newDir;
+      dirText.textContent = newDir === 'name' ? 'Namen → Formules' : 'Formules → Namen';
+      tagFront.textContent = newDir === 'name' ? 'Naam' : 'Formule';
+      tagBack.textContent = newDir === 'name' ? 'Formule' : 'Naam';
+      renderCurrent();
+    }
+
+    function renderCurrent(){
+      const batch = getBatchIndices();
+      if(batch.length === 0){
+        // No more batches -> done
+        batchBox.style.display = 'none';
+        doneBox.style.display = 'block';
+        updateScore();
+        return;
+      }
+
+      // If this batch has no pending items, show batch complete box
+      if(queue.length === 0){
+        doneBox.style.display = 'none';
+        batchBox.style.display = 'block';
+        updateScore();
+        updateBatchPills();
+        return;
+      }
+
+      doneBox.style.display = 'none';
+      batchBox.style.display = 'none';
+
+      const idx = queue[pos];
+      const c = CARDS[idx];
+      indexFront.textContent = `#${order.indexOf(idx)+1}`;
+      indexBack.textContent = `#${order.indexOf(idx)+1}`;
+      if(direction === 'name'){
+        contentFront.innerHTML = `<div class="qa"><strong>Naam:</strong><br>${c.name}</div>`;
+        contentBack.innerHTML = `<div class="qa formula"><strong>Formule:</strong><br>${c.formulaHtml}</div>`;
+      } else {
+        contentFront.innerHTML = `<div class="qa formula"><strong>Formule:</strong><br>${c.formulaHtml}</div>`;
+        contentBack.innerHTML = `<div class="qa"><strong>Naam:</strong><br>${c.name}</div>`;
+      }
+      cardEl.classList.remove('flipped');
+      updateScore();
+      updateBatchPills();
+    }
+
+    function updateScore(){
+      let correct=0, wrong=0;
+      statuses.forEach(v=>{ if(v==='correct') correct++; else if(v==='wrong') wrong++; });
+      const pending = CARDS.length - correct - wrong;
+      correctCountEl.textContent = correct;
+      wrongCountEl.textContent = wrong;
+      pendingCountEl.textContent = pending;
+      const pct = Math.round((correct/CARDS.length)*100);
+      progressBar.style.width = `${pct}%`;
+    }
+
+    function goto(delta){
+      if(queue.length === 0) return;
+      pos = (pos + delta + queue.length) % queue.length;
+      renderCurrent();
+    }
+
+    function advanceBatch(){
+      // Move to next batch start
+      const nextStart = batchStart + BATCH_SIZE;
+      if(nextStart >= order.length){
+        // finished all batches
+        rebuildQueue();
+        renderCurrent();
+        return;
+      }
+      batchStart = nextStart;
+      rebuildQueue();
+      renderCurrent();
+    }
+
+    function mark(status){
+      if(queue.length === 0) return;
+      const idx = queue[pos];
+      if(status === 'correct'){
+        statuses.set(idx, 'correct');
+        queue.splice(pos,1);
+        if(pos >= queue.length) pos = Math.max(0, queue.length-1);
+        // If batch completed (all correct), show batch box
+        if(queue.length === 0){
+          renderCurrent();
+          return;
+        }
+      } else if(status === 'wrong'){
+        statuses.set(idx, 'wrong');
+        const moved = queue.splice(pos,1)[0];
+        queue.push(moved);
+        if(pos >= queue.length) pos = Math.max(0, queue.length-1);
+      }
+      renderCurrent();
+    }
+
+    function reset(){
+      statuses.clear();
+      order = [...CARDS.keys()];
+      fisherYates(order);
+      batchStart = 0;
+      queue = [];
+      pos = 0;
+      setDirection('name');
+      rebuildQueue();
+      renderCurrent();
+    }
+
+    function shuffle(){
+      fisherYates(order);
+      // Keep statuses, but rebuild current batch queue
+      queue = [];
+      pos = 0;
+      rebuildQueue();
+      renderCurrent();
+    }
+
+    // ======== Events ========
+    directionBtn.addEventListener('click', ()=>{
+      setDirection(direction === 'name' ? 'formula' : 'name');
+    });
+    shuffleBtn.addEventListener('click', shuffle);
+    resetBtn.addEventListener('click', reset);
+    prevBtn.addEventListener('click', ()=>goto(-1));
+    nextBtn.addEventListener('click', ()=>goto(+1));
+    flipBtn.addEventListener('click', ()=>{ cardEl.classList.toggle('flipped'); });
+    markCorrectBtn.addEventListener('click', ()=>mark('correct'));
+    markWrongBtn.addEventListener('click', ()=>mark('wrong'));
+    nextBatchBtn.addEventListener('click', advanceBatch);
+
+    cardEl.addEventListener('keydown', (ev)=>{ if(ev.code==='Space'){ ev.preventDefault(); cardEl.classList.toggle('flipped'); } });
+    document.addEventListener('keydown',(ev)=>{
+      if(ev.target && ev.target.tagName==='INPUT') return;
+      switch(ev.code){
+        case 'Space': ev.preventDefault(); cardEl.classList.toggle('flipped'); break;
+        case 'ArrowLeft': goto(-1); break;
+        case 'ArrowRight': goto(+1); break;
+        case 'KeyJ': mark('correct'); break;
+        case 'KeyF': mark('wrong'); break;
+      }
+    });
+    if(restartBtn) restartBtn.addEventListener('click', reset);
+
+    // Init
+    fisherYates(order);
+    batchStart = 0;
+    rebuildQueue();
+    renderCurrent();
+  </script>
+</body>
+</html>
